@@ -1,0 +1,19 @@
+server.port: 3000
+
+thaid.issuer: ${THAID_ISSUER:http://localhost:9000}
+
+spring.security.oauth2.client:
+  registration.thaid:
+    client-id: ${THAID_CLIENT_ID:demo}
+    client-secret: ${THAID_CLIENT_SECRET:demo}
+    authorization-grant-type: authorization_code
+    redirect-uri: ${THAID_REDIRECT_URI:http://localhost:3000/login/oauth2/code/thaid}
+    scope: openid, pid, name
+    client-name: ThaID
+  # Endpoints are written out instead of using issuer-uri, because the sandbox
+  # discovery document is missing a required field and Spring refuses to start.
+  provider.thaid:
+    authorization-uri: ${thaid.issuer}/api/v2/oauth2/auth/
+    token-uri: ${thaid.issuer}/api/v2/oauth2/token/
+    jwk-set-uri: ${thaid.issuer}/jwks/
+    user-name-attribute: sub
