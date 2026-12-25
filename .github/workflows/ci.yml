@@ -16,6 +16,23 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+  examples:
+    runs-on: ubuntu-latest
+    env: { THAID_CLIENT_ID: demo, THAID_CLIENT_SECRET: demo, THAID_ISSUER: "http://localhost:9000", SESSION_SECRET: only-for-this-test-only-for-this-test }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && npm pack
+      - run: npm install ../../thaid-*.tgz && npm run build
+        working-directory: examples/nextjs
+      - run: |
+          node src/mock.ts &
+          THAID_REDIRECT_URI=http://localhost:3000/callback node examples/node.ts &
+          (cd examples/nextjs && THAID_REDIRECT_URI=http://localhost:3001/callback npx next start -p 3001) &
+          sleep 5
+          node test/login-flow.ts http://localhost:3000
+          node test/login-flow.ts http://localhost:3001
   go:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,9 @@
+:root { color-scheme: light dark }
+body { max-width: 26rem; margin: 18vh auto 2rem; padding: 0 1.5rem; font: 1.125rem/1.65 system-ui, sans-serif; color: light-dark(#12202f, #e8edf2); background: light-dark(#fff, #10181f) }
+h1 { margin: 0 0 .75rem; font-size: 2rem; line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere }
+p { margin: 0 0 1.5rem }
+.button { display: block; box-sizing: border-box; width: 100%; padding: .85rem 1rem; border: 0; border-radius: .5rem; font: inherit; font-weight: 600; text-align: center; text-decoration: none; color: #fff; background: #1f4e8c; cursor: pointer; touch-action: manipulation }
+.button:hover { background: #173c6d }
+.button:focus-visible { outline: 3px solid light-dark(#12202f, #fff); outline-offset: 3px }
+.note { margin-top: 1rem; font-size: 1rem; color: light-dark(#4a5866, #aab6c2) }
+[role=alert] { padding: .75rem 1rem; border-radius: .5rem; color: light-dark(#7a1c12, #ffd9d3); background: light-dark(#fdecea, #4a1d17) }
