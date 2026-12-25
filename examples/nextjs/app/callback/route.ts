@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   try {
     const { user } = await thaid().callback(new URL(request.url).searchParams, login);
     // Look up or create the member in your database here, by user.pid.
-    await save('session', { name: user.name ?? '', pid: maskPid(user.pid ?? '') }, 8 * 3600);
+    await save('session', { name: user.name ?? '', pid: maskPid(user.pid ?? '') }, 3600);
   } catch (e) {
     if (!(e instanceof ThaIDError)) throw e;
     console.error(e.code, e.message);

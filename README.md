@@ -64,8 +64,8 @@ ThaID ใช้ OpenID Connect บนหน้าเว็บของ ThaID เ
 
 | ตัวอย่าง | มีอะไร |
 |---|---|
-| [Next.js](examples/nextjs) (App Router) | ปุ่ม, เซสชันในคุกกี้ที่เซ็นกำกับ, หน้าสมาชิก, ออกจากระบบ |
-| [Node](examples/node.ts) ไม่ใช้เฟรมเวิร์ก | เหมือนกัน แต่เก็บเซสชันในเซิร์ฟเวอร์ |
+| [Next.js](examples/nextjs) (App Router) | ปุ่ม, เซสชัน 1 ชั่วโมงในคุกกี้ที่เซ็นกำกับ, หน้าสมาชิก, ออกจากระบบ |
+| [Node](examples/node.ts) ไม่ใช้เฟรมเวิร์ก | เหมือนกัน แต่เก็บเซสชันในเซิร์ฟเวอร์ จึงสั่งยกเลิกเซสชันได้ทันที |
 | [Go](examples/go/main.go) | ล็อกอินและแสดงชื่อ |
 | [Spring Boot](examples/spring-boot) | ใช้ Spring Security ไม่ต้องใช้ไลบรารีนี้ |
 

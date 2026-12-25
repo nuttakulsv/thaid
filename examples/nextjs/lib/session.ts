@@ -3,6 +3,9 @@ import { cookies } from 'next/headers';
 
 // Cookies signed with SESSION_SECRET. The visitor can read them but not change them,
 // so keep the full citizen ID in your database and not in here.
+// Logging out deletes the cookie in that browser. A copy taken before would work until it expires, so if you
+// need to end sessions from the server, put a random ID in the cookie and the rest in your database,
+// like examples/node.ts does.
 
 function sign(value: string): string {
   const secret = process.env.SESSION_SECRET ?? '';
