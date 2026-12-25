@@ -1,7 +1,8 @@
-import { Controller, Get, Header, Logger, Post, Req, Res } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { Body, Controller, Get, Header, Logger, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { maskPid, ThaID, ThaIDError, type Claims, type LoginSession, type Scope } from 'thaid';
-import { cookieOptions, currentPerson, people, readCookie, Store } from './session.js';
+import { checkForm, cookieOptions, currentPerson, people, readCookie, Store } from './session.js';
 
 const FORM = '/request';
 
@@ -35,8 +36,8 @@ export class AuthController {
     res.clearCookie('login', cookieOptions(0)).set('cache-control', 'no-store');
     try {
       const { user } = await thaid.callback(req.originalUrl, session);
-      if (!user.pid) throw new ThaIDError('token', 'ThaID did not send a citizen ID');
-      const person = { pid: user.pid, name: user.name ?? [user.title, user.given_name, user.middle_name, user.family_name].filter(Boolean).join(' '), address: addressText(user) };
+      if (!/^\d{13}$/.test(user.pid ?? '')) throw new ThaIDError('token', 'ThaID did not send a citizen ID');
+      const person = { formToken: randomBytes(32).toString('base64url'), pid: user.pid!, name: user.name ?? [user.title, user.given_name, user.middle_name, user.family_name].filter(Boolean).join(' '), address: addressText(user) };
       res.cookie('person', people.add(person), cookieOptions(people.seconds)).redirect(303, FORM);
     } catch (e) {
       if (!(e instanceof ThaIDError)) throw e;
@@ -54,9 +55,13 @@ export class AuthController {
   }
 
   @Post('logout')
-  logout(@Req() req: Request, @Res() res: Response) {
-    people.take(readCookie(req, 'person'));
-    res.clearCookie('person', cookieOptions(0)).redirect(303, FORM);
+  logout(@Req() req: Request, @Res() res: Response, @Body() body: Record<string, unknown> | undefined) {
+    const id = readCookie(req, 'person');
+    const person = people.get(id);
+    if (person) checkForm(person, body?.formToken);
+    people.take(id);
+    logins.take(readCookie(req, 'login')); // a login that waits in another tab must not bring the session back
+    res.clearCookie('person', cookieOptions(0)).clearCookie('login', cookieOptions(0)).redirect(303, FORM);
   }
 }
 

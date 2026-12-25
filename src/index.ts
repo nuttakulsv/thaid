@@ -16,7 +16,7 @@ export interface Options {
   scopes: Scope[];
   /**
    * Set to false if DOPA did not approve the `openid` scope for you. There is no ID token to verify then, so the
-   * person comes from the token answer that ThaID sends straight to your server, and `user.sub` is empty.
+   * person comes from the token answer that ThaID sends straight to your server. `user.sub` is empty: find people by `pid`.
    */
   openid?: boolean;
   /** PRODUCTION (default), SANDBOX, or the address of the mock server. */
@@ -103,7 +103,7 @@ export class ThaID {
       response_type: 'code',
       client_id: this.#o.clientId,
       redirect_uri: this.#o.redirectUri,
-      scope: [...new Set([...(this.#o.openid === false ? [] : ['openid']), ...this.#o.scopes])].join(' '),
+      scope: [...new Set(this.#o.openid === false ? this.#o.scopes.filter((s) => s !== 'openid') : ['openid', ...this.#o.scopes])].join(' '),
       state: session.state,
       nonce: session.nonce,
     });
@@ -134,11 +134,11 @@ export class ThaID {
       ...(session.verifier ? { code_verifier: session.verifier } : {}),
     });
     if (this.#o.openid === false) {
-      if (!Object.keys(person).length) throw new ThaIDError('token', 'ThaID did not return anything about the person');
+      if (!Object.values(person).some((v) => v !== '')) throw new ThaIDError('token', 'ThaID did not return anything about the person');
       return { user: { ...person, sub: '' }, tokens };
     }
     if (!tokens.idToken) throw new ThaIDError('token', 'ThaID did not return an ID token');
-    return { user: { ...person, ...(await this.verify(tokens.idToken, session.nonce)) }, tokens };
+    return { user: { ...person, ...(await this.verify(tokens.idToken, session.nonce)) }, tokens }; // what is signed wins
   }
 
   async refresh(refreshToken: string): Promise<Tokens> {
@@ -187,7 +187,7 @@ export class ThaID {
       : typeof claims.sub !== 'string' || !claims.sub ? 'subject'
       : null;
     if (problem) throw new ThaIDError('token', `ID token has a wrong ${problem}`);
-    return claims as Claims;
+    return { ...claims, ...personIn(claims) } as Claims;
   }
 
   async #key(kid: string): Promise<CryptoKey> {
@@ -213,7 +213,7 @@ export class ThaID {
       expiresIn: r.expires_in === undefined ? undefined : Number(r.expires_in),
       scope: r.scope as string | undefined,
     };
-    return { tokens, person: Object.fromEntries(PERSON.filter((k) => r[k] != null).map((k) => [k, r[k]])) };
+    return { tokens, person: personIn(r) };
   }
 
   #post(path: string, form: Record<string, string>): Promise<string> {
@@ -253,6 +253,9 @@ export function maskPid(pid: string): string {
   return /^\d{13}$/.test(pid) ? `x-xxxx-xxxxx-${pid.slice(10, 12)}-${pid[12]}` : 'x-xxxx-xxxxx-xx-x';
 }
 
+/** Numbers become text, so that every field has the type it promises. */
+const personIn = (o: Json): Json =>
+  Object.fromEntries(PERSON.filter((k) => o[k] != null).map((k) => [k, typeof o[k] === 'number' && k !== 'ial' ? String(o[k]) : o[k]]));
 const random = () => toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
 const toBase64Url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 const fromBase64Url = (s: string) => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));

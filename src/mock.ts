@@ -56,6 +56,9 @@ export async function startMock(port = 9700, { phone = false, qrSeconds = 120 } 
     };
     const fail = (status: number, error: string, description: string) => json(status, { error, error_description: description });
 
+    // Phones only need the page behind the QR code. The rest hands out tokens to anyone, so it stays on this machine.
+    if (pathname !== '/mock/app' && !/^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress ?? '')) return fail(403, 'forbidden', 'Only for this machine');
+
     if (pathname === '/.well-known/openid-configuration') {
       const at = (p: string) => `${url}/api/v2/oauth2/${p}/`;
       return json(200, {
@@ -81,12 +84,13 @@ export async function startMock(port = 9700, { phone = false, qrSeconds = 120 } 
 
     // The next three belong to the mock. In the real ThaID, this happens between its page and its app.
     if (pathname.startsWith('/mock/')) {
+      const body = req.method === 'POST' ? await read(req) : ''; // first, because the time may run out while it arrives
       const id = q.get('id') ?? '';
       const found = waiting.get(id);
       const w = found && found.expires > Date.now() ? found : undefined;
       if (pathname === '/mock/status') return json(200, { status: !w ? 'expired' : w.choice === undefined ? 'waiting' : 'done' });
       if (pathname === '/mock/app' && req.method === 'POST') {
-        const choice = new URLSearchParams(await read(req)).getAll('person').at(-1) ?? 'deny';
+        const choice = new URLSearchParams(body).getAll('person').at(-1) ?? 'deny';
         if (!w || w.choice !== undefined) return html(res, 410, appMessage('QR นี้ใช้ไม่ได้แล้ว', 'กลับไปที่หน้า QR แล้วสร้างใหม่'));
         w.choice = choice;
         return html(res, 200, PEOPLE[Number(choice)] ? appMessage('ยืนยันแล้ว', 'กลับไปที่หน้าที่เปิด QR ไว้ได้เลย') : appMessage('ไม่ยินยอม', 'ไม่มีข้อมูลถูกส่งออกไป ปิดหน้านี้ได้เลย'));
@@ -146,6 +150,7 @@ export async function startMock(port = 9700, { phone = false, qrSeconds = 120 } 
     grants.set(refresh, grant);
     json(200, {
       ...(({ sub, ...person }) => person)(claims(grant)), // ThaID sends the person here as well
+      ...(client === 'thin-id-token' ? { smartcard_code: 12345 } : {}), // and a number must not break anything
       access_token: access, refresh_token: refresh, token_type: 'Bearer', expires_in: 3600, scope: grant.q.get('scope'),
       ...(client === 'no-id-token' || !(grant.q.get('scope') ?? '').split(' ').includes('openid') ? {} : { id_token: idToken(grant, client) }),
     });

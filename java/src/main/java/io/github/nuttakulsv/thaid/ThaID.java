@@ -45,7 +45,7 @@ public final class ThaID {
      * @param issuer PRODUCTION, SANDBOX or the address of the mock server
      * @param pkce leave false unless DOPA tells you it is supported
      * @param openid false if DOPA did not approve the openid scope for you. There is no ID token to verify then, so the
-     *     person comes from the token answer that ThaID sends straight to your server, and sub() is null
+     *     person comes from the token answer that ThaID sends straight to your server, and sub() is null: find people by pid()
      */
     public record Config(String clientId, String clientSecret, String redirectUri, List<String> scopes, String issuer, boolean pkce, boolean openid) {
         public Config {
@@ -126,6 +126,7 @@ public final class ThaID {
         var session = new Session(random(), random(), config.pkce() ? random() : null);
         var scopes = new LinkedHashSet<>(config.openid() ? List.of("openid") : List.<String>of());
         scopes.addAll(config.scopes());
+        if (!config.openid()) scopes.remove("openid");
         var q = new LinkedHashMap<String, String>();
         q.put("response_type", "code");
         q.put("client_id", config.clientId());
@@ -163,7 +164,9 @@ public final class ThaID {
         ObjectNode person = JSON.createObjectNode();
         for (String field : PERSON) if (answer.hasNonNull(field)) person.set(field, answer.get(field));
         if (!config.openid()) {
-            if (person.isEmpty()) throw new ThaIDException(Code.TOKEN, "ThaID did not return anything about the person");
+            boolean blank = true;
+            for (JsonNode v : person) blank &= v.isTextual() && v.asText().isEmpty();
+            if (blank) throw new ThaIDException(Code.TOKEN, "ThaID did not return anything about the person");
             return new Result(new User(person), tokens);
         }
         if (tokens.idToken() == null) throw new ThaIDException(Code.TOKEN, "ThaID did not return an ID token");

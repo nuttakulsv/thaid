@@ -30,6 +30,8 @@ async function throughThaID(go: ReturnType<typeof browser>, person: string) {
   return (await fetch(`${mock}/mock/done?id=${id}`, { redirect: 'manual' })).headers.get('location')!;
 }
 
+const tokenOf = async (go: ReturnType<typeof browser>) => (JSON.parse((await go('/api/me')).body) as { formToken: string }).formToken;
+
 const go = browser();
 assert.match((await go('/request')).body, /ยืนยันตัวตนด้วย ThaID<\/a>/);
 assert.equal((await go('/api/requests', send(REQUEST))).status, 401);
@@ -43,13 +45,24 @@ assert.match(form, /99\/1 หมู่ที่ 1/);
 assert.doesNotMatch(form + (await go('/api/me')).body, /0000000000019|access_token/, 'the browser gets more than it needs');
 console.log('ok identity');
 
-const sent = await go('/api/requests', send({ ...REQUEST, pid: '1111111111111' }));
+const formToken = await tokenOf(go);
+assert.equal((await go('/api/requests', send(REQUEST))).status, 409, 'a form from another site');
+assert.equal((await go('/api/logout', { method: 'POST' })).status, 409);
+const sent = await go('/api/requests', send({ ...REQUEST, formToken, pid: '1111111111111' }));
 assert.equal(sent.status, 201);
-assert.match(sent.body, /^\{"reference":"[0-9A-F]{8}"\}$/);
-assert.equal((await go('/api/requests', send({ ...REQUEST, detail: ' ' }))).status, 400);
-assert.equal((await go('/api/requests', send({ ...REQUEST, subject: ['x'] }))).status, 400);
+assert.match(sent.body, /"reference":"[0-9A-F]{8}"/);
+assert.match(sent.body, /x-xxxx-xxxxx-01-9/, 'the request must carry the citizen ID from ThaID');
+assert.equal((await go('/api/requests', send({ ...REQUEST, formToken, detail: ' ' }))).status, 400);
+assert.equal((await go('/api/requests', send({ ...REQUEST, formToken, subject: ['x'] }))).status, 400);
 assert.match((await go(callback)).to, /error=state/, 'a callback worked twice');
-await go('/api/logout', { method: 'POST' });
+
+// Switching user in another tab: the form that is still open must not be sent in the new name.
+await go(await throughThaID(go, '1'));
+assert.equal((await go('/api/requests', send({ ...REQUEST, formToken }))).status, 409);
+
+const waiting = await throughThaID(go, '0');
+await go('/api/logout', { method: 'POST', body: new URLSearchParams({ formToken: await tokenOf(go) }) });
+assert.match((await go(waiting)).to, /error=state/, 'a login that was waiting came back after logging out');
 assert.equal((await go('/api/me')).status, 401);
 console.log('ok request and logout');
 

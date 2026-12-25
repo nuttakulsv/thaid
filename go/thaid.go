@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -44,7 +45,7 @@ type Config struct {
 	// Scopes approved by DOPA. "openid" is added, unless NoOpenID is set.
 	Scopes []string
 	// NoOpenID is for when DOPA did not approve the openid scope for you. There is no ID token to verify then, so the
-	// person comes from the token answer that ThaID sends straight to your server, and User.Sub is empty.
+	// person comes from the token answer that ThaID sends straight to your server, and User.Sub is empty: find people by PID.
 	NoOpenID bool
 	// Issuer is Production when empty. Use Sandbox or the mock server for testing.
 	Issuer string
@@ -133,7 +134,7 @@ func (c *Client) Login() (string, Session) {
 		scopes = append(scopes, "openid")
 	}
 	for _, x := range c.cfg.Scopes {
-		if !slices.Contains(scopes, x) {
+		if !slices.Contains(scopes, x) && !(c.cfg.NoOpenID && x == "openid") {
 			scopes = append(scopes, x)
 		}
 	}
@@ -174,6 +175,7 @@ func (c *Client) Callback(ctx context.Context, q url.Values, s Session) (*User, 
 		return nil, nil, err
 	}
 	if c.cfg.NoOpenID {
+		maps.DeleteFunc(person, func(_ string, v any) bool { return v == "" })
 		if len(person) == 0 {
 			return nil, nil, fmt.Errorf("%w: ThaID did not return anything about the person", ErrToken)
 		}
@@ -192,7 +194,13 @@ func (c *Client) Callback(ctx context.Context, q url.Values, s Session) (*User, 
 	return u, t, err
 }
 
+// Numbers become text, so that they fit in User.
 func userFrom(claims map[string]any) (*User, error) {
+	for _, k := range personal {
+		if n, ok := claims[k].(float64); ok && k != "ial" {
+			claims[k] = strconv.FormatFloat(n, 'f', -1, 64)
+		}
+	}
 	u := User{Claims: claims}
 	b, err := json.Marshal(claims)
 	if err == nil {
@@ -267,9 +275,13 @@ func (c *Client) verify(ctx context.Context, idToken string, nonce *string) (*Us
 		Iat   float64
 		Nonce string
 	}
-	var u User
-	if decode(parts[1], &std) != nil || decode(parts[1], &u) != nil || decode(parts[1], &u.Claims) != nil {
+	var claims map[string]any
+	if decode(parts[1], &std) != nil || decode(parts[1], &claims) != nil {
 		return bad("malformed claims")
+	}
+	u, err := userFrom(claims)
+	if err != nil {
+		return nil, err
 	}
 	now := float64(time.Now().Unix())
 	const skew = 60
@@ -291,7 +303,7 @@ func (c *Client) verify(ctx context.Context, idToken string, nonce *string) (*Us
 	case u.Sub == "":
 		return bad("no subject")
 	}
-	return &u, nil
+	return u, nil
 }
 
 func (c *Client) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {

@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { UnauthorizedException } from '@nestjs/common';
+import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import type { CookieOptions, Request } from 'express';
 
 export interface Person {
   pid: string;
   name: string;
   address: string;
+  /** Goes into every form of this session. See checkForm(). */
+  formToken: string;
 }
 
 /** Short-lived things that belong to one browser. In memory, so use Redis or your database when you run more than one server. */
@@ -53,4 +55,12 @@ export function currentPerson(req: Request): Person {
   const person = people.get(readCookie(req, 'person'));
   if (!person) throw new UnauthorizedException('ยืนยันตัวตนด้วย ThaID ก่อน');
   return person;
+}
+
+/**
+ * Call this before anything that changes data. The token shows that the form came from our own page, and that the person has not
+ * changed since: with two tabs open, someone could switch user in one and send the form of the other.
+ */
+export function checkForm(person: Person, token: unknown) {
+  if (token !== person.formToken) throw new ConflictException('ผู้ใช้เปลี่ยนไปหลังจากเปิดหน้านี้ คัดลอกข้อความไว้ แล้วโหลดหน้านี้ใหม่');
 }

@@ -104,7 +104,7 @@ func TestLogin(t *testing.T) {
 
 func TestPersonInTokenAnswer(t *testing.T) {
 	for _, noOpenID := range []bool{false, true} {
-		c, err := New(Config{ClientID: "thin-id-token", ClientSecret: "s", RedirectURI: "http://localhost/callback", Scopes: []string{"pid", "name"}, Issuer: issuer, NoOpenID: noOpenID})
+		c, err := New(Config{ClientID: "thin-id-token", ClientSecret: "s", RedirectURI: "http://localhost/callback", Scopes: []string{"openid", "pid", "name"}, Issuer: issuer, NoOpenID: noOpenID})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +113,7 @@ func TestPersonInTokenAnswer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if u.PID != "0000000000019" || u.Name != "นายสมชาย ทดสอบ" || (u.Sub == "") != noOpenID || (tok.IDToken == "") != noOpenID || u.Claims["access_token"] != nil {
+		if u.PID != "0000000000019" || u.Name != "นายสมชาย ทดสอบ" || (u.Sub == "") != noOpenID || (tok.IDToken == "") != noOpenID || u.SmartcardCode != "12345" || strings.Contains(to, "openid") == noOpenID || u.Claims["access_token"] != nil {
 			t.Fatalf("%+v", u)
 		}
 	}

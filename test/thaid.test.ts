@@ -39,12 +39,13 @@ for (const pkce of [false, true]) {
 }
 
 test('personal data that is only in the token answer', async () => {
-  for (const o of [{ clientId: 'thin-id-token' }, { openid: false }]) {
-    const thaid = make(o);
+  for (const o of [{ clientId: 'thin-id-token' }, { clientId: 'thin-id-token', openid: false }]) {
+    const thaid = make({ ...o, scopes: ['openid', 'pid', 'name'] });
     const { url, session } = await thaid.login();
     assert.equal(new URL(url).searchParams.get('scope'), o.openid === false ? 'pid name' : 'openid pid name');
     const { user, tokens } = await thaid.callback(await visit(url, '0'), session);
     assert.deepEqual([user.pid, user.name, user.sub], ['0000000000019', 'นายสมชาย ทดสอบ', o.openid === false ? '' : 'mock-0']);
+    assert.equal(user.smartcard_code, '12345');
     assert.equal('access_token' in user, false);
     assert.equal(tokens.idToken === undefined, o.openid === false);
   }
