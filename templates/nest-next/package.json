@@ -1,0 +1,11 @@
+{
+  "name": "thaid-nest-next",
+  "private": true,
+  "type": "module",
+  "workspaces": ["api", "web"],
+  "scripts": {
+    "demo": "node demo.js",
+    "build": "npm run build --workspaces"
+  },
+  "engines": { "node": ">=20" }
+}

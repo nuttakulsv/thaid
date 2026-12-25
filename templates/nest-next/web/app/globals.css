@@ -1,0 +1,19 @@
+:root { --ink: #1b2a26; --quiet: #51625c; --line: #7b8a85; --green: #0b6b57; --green-dark: #085343 }
+* { box-sizing: border-box }
+body { margin: 0; font: 1.125rem/1.65 system-ui, sans-serif; color: var(--ink); background: #fff }
+header { padding: 1rem max(1.25rem, 50vw - 17rem); font-weight: 600; color: #fff; background: var(--green-dark) }
+main { max-width: 36.5rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem }
+h1 { margin: 0 0 1rem; font-size: 2rem; line-height: 1.35; text-wrap: balance }
+p { margin: 0 0 1.5rem }
+.person { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; margin-bottom: 2rem; padding: 1rem 1.25rem; border-radius: .5rem; background: #e6f2ee }
+.person p { grid-column: 1 / -1; margin: 0; font-size: 1rem; color: var(--green-dark) }
+.person strong { grid-column: 1 / -1; font-size: 1.25rem; overflow-wrap: anywhere }
+label { display: block; margin-bottom: .35rem; font-weight: 600 }
+input, textarea { display: block; width: 100%; margin-bottom: 1.5rem; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: .4rem; font: inherit; color: inherit; background: #fff; resize: vertical }
+.button { display: inline-block; padding: .8rem 1.75rem; border: 0; border-radius: .4rem; font: inherit; font-weight: 600; text-decoration: none; color: #fff; background: var(--green); cursor: pointer; touch-action: manipulation }
+.button:hover { background: var(--green-dark) }
+.button:disabled { background: var(--quiet); cursor: wait }
+.link { padding: 0; border: 0; font: inherit; text-decoration: underline; color: var(--green-dark); background: none; cursor: pointer }
+:is(a, button, input, textarea):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+[role=alert] { padding: .75rem 1rem; border-radius: .4rem; color: #7a1c12; background: #fdecea }
+@media (max-width: 30rem) { .button { width: 100%; text-align: center } }

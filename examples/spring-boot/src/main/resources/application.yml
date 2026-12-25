@@ -1,6 +1,6 @@
 server.port: 3000
 
-thaid.issuer: ${THAID_ISSUER:http://localhost:9000}
+thaid.issuer: ${THAID_ISSUER:http://localhost:9700}
 
 spring.security.oauth2.client:
   registration.thaid:

@@ -6,11 +6,13 @@
 
 เพิ่มปุ่ม "เข้าสู่ระบบด้วย ThaID" ให้เว็บของคุณ มีตัวอย่างที่ล็อกอินได้จนจบ และ ThaID จำลองที่รันในเครื่อง เขียนและเทสต์ได้เลยระหว่างรอกรมการปกครองอนุมัติ client ID
 
-![สามขั้นตอน: หน้าเข้าสู่ระบบ หน้า ThaID จำลองที่ให้เลือกคน และหน้าสมาชิกหลังล็อกอิน](docs/login.webp)
+![สี่ขั้นตอน: เว็บของคุณ หน้า QR ของ ThaID จำลอง หน้ายินยอมบนมือถือ และฟอร์มที่มีข้อมูลผู้ใช้แล้ว](docs/login.webp)
+
+ทุกภาพข้างบนมาจากโปรแกรมใน repo นี้ รันเองได้ด้วยคำสั่งเดียว
 
 ```ts
 const { url, session } = await thaid.login();              // พาผู้ใช้ไป ThaID
-const { user } = await thaid.callback(req.url, session);   // กลับมาพร้อมข้อมูลที่ตรวจแล้ว
+const { user } = await thaid.callback(req.url, session);   // กลับมาพร้อมข้อมูลผู้ใช้
 user.pid   // เลขประจำตัวประชาชน
 user.name  // ชื่อ-นามสกุล
 ```
@@ -27,13 +29,14 @@ user.name  // ชื่อ-นามสกุล
 
 ```bash
 git clone https://github.com/nuttakulsv/thaid && cd thaid
-node src/mock.ts          # ThaID จำลอง ที่ http://localhost:9000
-node examples/node.ts     # อีกหน้าต่างหนึ่ง แล้วเปิด http://localhost:3000
+npm run demo
 ```
 
-กดเข้าสู่ระบบ เลือกคน แล้วจะกลับมาที่หน้าสมาชิก ลองกด "ไม่ยินยอม" ดูด้วย เพราะผู้ใช้จริงก็กด
+เปิดลิงก์ที่ขึ้นในหน้าต่าง กดเข้าสู่ระบบ แล้วกดปุ่มใต้ QR เลือกคนและกดยินยอม หน้าเดิมจะล็อกอินให้เอง ลองกด "ไม่ยินยอม" ดูด้วย เพราะผู้ใช้จริงก็กด
 
-ตัวจำลองใช้เส้นทางและลายเซ็นแบบเดียวกับของจริง (ES256) ใช้กับภาษาอะไรก็ได้ แค่ตั้ง issuer เป็น `http://localhost:9000`
+**อยากสแกนด้วยมือถือจริง** ใช้ `npm run demo -- --phone` แล้วสแกนด้วยกล้องธรรมดา มือถือต้องต่อ Wi-Fi เดียวกัน (แอป ThaID จริงสแกน QR นี้ไม่ได้)
+
+**ใช้กับโปรเจกต์ของคุณ** รันเฉพาะตัวจำลองด้วย `npm run mock` แล้วตั้ง issuer เป็น `http://localhost:9700` ใช้ได้กับทุกภาษา ถ้าพอร์ตชนให้ใส่เลขอื่น เช่น `npm run mock -- 9701`
 
 อยากรู้ว่าโค้ดคุณปฏิเสธ token ปลอมไหม ให้ตั้ง client ID เป็น `bad-signature`, `bad-nonce`, `bad-audience`, `expired` หรือ[ตัวอื่น ๆ](src/mock.ts) ตัวจำลองจะส่ง token เสียแบบนั้นมาให้
 
@@ -54,7 +57,11 @@ sequenceDiagram
   W->>U: เปิดเซสชันของเว็บคุณ
 ```
 
-ThaID ใช้ OpenID Connect บนหน้าเว็บของ ThaID เองจะมี QR ให้สแกนด้วยแอป คุณไม่ต้องสร้าง QR และไม่ได้เห็นรหัสผ่านของผู้ใช้
+ThaID ใช้ OpenID Connect หน้า QR เป็นของ ThaID เอง คุณไม่ต้องสร้าง QR และไม่ได้เห็นรหัสผ่านของผู้ใช้ เมื่อใช้ client ID จริง ผู้ใช้จะเจอหน้านี้แทนตัวจำลอง
+
+<img src="docs/thaid-page.webp" width="280" alt="หน้าเข้าสู่ระบบจริงของ ThaID มีเวลานับถอยหลัง QR และหมายเลขอ้างอิง โดยปิด QR ไว้">
+
+ภาพหน้าจอจริงของ ThaID ปิด QR และหมายเลขอ้างอิงไว้
 
 พาผู้ใช้ไปทั้งหน้า อย่าฝัง ThaID ใน iframe มีนักพัฒนาเจอว่าเบราว์เซอร์ขึ้น "content is blocked"
 
@@ -64,6 +71,7 @@ ThaID ใช้ OpenID Connect บนหน้าเว็บของ ThaID เ
 
 | ตัวอย่าง | มีอะไร |
 |---|---|
+| **[NestJS + Next.js](templates/nest-next)** แยก API กับเว็บ | ยืนยันตัวตนก่อนกรอกฟอร์ม, เติมชื่อและที่อยู่ให้, เลขบัตรอยู่ใน API ไม่ออกไปหน้าเว็บ |
 | [Next.js](examples/nextjs) (App Router) | ปุ่ม, เซสชัน 1 ชั่วโมงในคุกกี้ที่เซ็นกำกับ, หน้าสมาชิก, ออกจากระบบ |
 | [Node](examples/node.ts) ไม่ใช้เฟรมเวิร์ก | เหมือนกัน แต่เก็บเซสชันในเซิร์ฟเวอร์ จึงสั่งยกเลิกเซสชันได้ทันที |
 | [Go](examples/go/main.go) | ล็อกอินและแสดงชื่อ |
@@ -74,7 +82,8 @@ ThaID ใช้ OpenID Connect บนหน้าเว็บของ ThaID เ
 1. เก็บ `session` จาก `login()` ไว้กับผู้ใช้คนนั้นจนกว่าจะกลับมา ใช้ได้ครั้งเดียว ใส่ในคุกกี้ `HttpOnly; SameSite=Lax` หรือในเซิร์ฟเวอร์
 2. หลัง `callback()` สำเร็จ หาสมาชิกในฐานข้อมูลด้วย `user.pid` แล้วเปิดเซสชันของเว็บคุณ
 3. ออกจากระบบ ให้ลบเซสชันของเว็บคุณ และรับเฉพาะ `POST`
-4. เก็บเลขบัตรเท่าที่จำเป็น แสดงบนหน้าจอหรือเขียนลง log ให้ใช้ `maskPid`
+4. ให้เซิร์ฟเวอร์หยิบเลขบัตรจากเซสชันเสมอ อย่าเชื่อเลขบัตรที่ส่งมากับฟอร์ม แม้หน้าเว็บจะล็อกช่องไว้
+5. เก็บเลขบัตรเท่าที่จำเป็น แสดงบนหน้าจอหรือเขียนลง log ให้ใช้ `maskPid`
 
 ใน Next.js ให้ปุ่มเป็น `<a href="/login">` ไม่ใช่ `<Link>` เพราะ `<Link>` จะโหลด `/login` ล่วงหน้าทั้งที่ยังไม่มีใครกด
 
@@ -120,7 +129,7 @@ user, tokens, err := client.Callback(ctx, r.URL.Query(), session)
 <dependency>
   <groupId>com.github.nuttakulsv</groupId>
   <artifactId>thaid</artifactId>
-  <version>v1.0.0</version>
+  <version>v1.1.0</version>
 </dependency>
 ```
 
@@ -151,13 +160,15 @@ result.user().pid();
 
 ขอได้เฉพาะ scope ที่กรมการปกครองอนุมัติให้คุณ
 
+ไลบรารีเติม `openid` ให้เอง เพื่อให้มี ID token ที่ตรวจลายเซ็นได้ ถ้าคุณไม่ได้รับอนุมัติ scope นี้ ให้ตั้ง `openid: false` (Go ใช้ `NoOpenID: true`) แล้วจะอ่านข้อมูลจากคำตอบที่ ThaID ส่งตรงถึงเซิร์ฟเวอร์ของคุณแทน
+
 | scope | ข้อมูล |
 |---|---|
 | `pid` | เลขประจำตัวประชาชน |
 | `title` `given_name` `middle_name` `family_name` `name` | ชื่อไทย |
 | `title_en` `given_name_en` `middle_name_en` `family_name_en` `name_en` | ชื่ออังกฤษ |
 | `gender` `birthdate` | เพศ วันเกิด |
-| `address` `house_address` | ที่อยู่ (`house_address` มีเฉพาะ production) |
+| `address` `house_address` | ที่อยู่ อาจเป็นข้อความ หรือ object ที่มี `formatted` ให้รับทั้งสองแบบ (`house_address` มีเฉพาะ production) |
 | `smartcard_code` `date_of_issuance` `date_of_expiry` | ข้อมูลหน้าบัตร |
 | `ial` | ระดับความน่าเชื่อถือของการพิสูจน์ตัวตน |
 
@@ -178,7 +189,7 @@ result.user().pid();
 
 | | issuer |
 |---|---|
-| ตัวจำลอง | `http://localhost:9000` |
+| ตัวจำลอง | `http://localhost:9700` |
 | sandbox | `https://imauthsbx.bora.dopa.go.th` |
 | production | `https://imauth.bora.dopa.go.th` |
 
@@ -189,6 +200,9 @@ result.user().pid();
 | `401 unauthorized_client` | client ID หรือ secret ผิด หรือเอาของ sandbox ไปใช้กับ production |
 | เข้าหน้า ThaID ไม่ได้ | `redirectUri` ไม่ตรงกับที่ลงทะเบียนทุกตัวอักษร รวมถึง `/` ท้าย URL |
 | ผิดพลาดแบบ `state` | cookie หาย มักเกิดจาก `SameSite=Strict` ให้ใช้ `Lax` |
+| ใช้บนคอมได้ แต่บนมือถือกลับมาแล้วเซสชันหาย | แอปอาจเปิดแท็บใหม่ ซึ่ง `sessionStorage` ว่าง ให้เก็บ `session` ในคุกกี้ |
+| แลก `code` ไม่ผ่านทั้งที่เพิ่งได้มา | code อายุสั้นมาก แลกในเซิร์ฟเวอร์ทันทีที่ผู้ใช้กลับมา |
+| ได้ข้อผิดพลาดว่าไม่มี ID token | ไม่ได้รับอนุมัติ `openid` ให้ตั้ง `openid: false` |
 | ใช้ `code` ครั้งที่สองไม่ได้ | ปกติ ใช้ได้ครั้งเดียว ระวังผู้ใช้กดรีเฟรชหน้า callback |
 
 ข้อผิดพลาดมีสี่แบบ: `denied` ผู้ใช้กดยกเลิก, `state` ไม่ใช่การล็อกอินเดียวกัน, `token` ตรวจ token ไม่ผ่าน, `http` ติดต่อ ThaID ไม่ได้
@@ -196,6 +210,7 @@ result.user().pid();
 ## ทดสอบถึงไหนแล้ว
 
 - ทั้งสามภาษาทดสอบกับตัวจำลองเดียวกัน รวมถึง token เสียทุกแบบข้างบน
+- [Template NestJS + Next.js](templates/nest-next) มี[เทสต์](test/template-flow.ts)ที่ผ่านหน้า QR หน้ายินยอม ส่งฟอร์ม และลองส่งเลขบัตรปลอม
 - ตัวอย่าง Node และ Next.js มี[เทสต์](test/login-flow.ts)ที่ล็อกอิน ออกจากระบบ ใช้ callback ซ้ำ และเปิด callback จากเบราว์เซอร์อื่น
 - ทุกวันจันทร์ CI เทียบ endpoint และกุญแจกับเซิร์ฟเวอร์จริงของ ThaID ทั้ง production และ sandbox
 - **ยังไม่เคยล็อกอินด้วยบัญชีจริง** เพราะต้องมี client ID จากกรมการปกครอง ถ้าคุณมีและลองแล้ว ช่วย[เล่าผลให้ฟัง](https://github.com/nuttakulsv/thaid/issues)หน่อย ไม่ว่าใช้ได้หรือไม่ได้

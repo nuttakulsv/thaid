@@ -20,7 +20,7 @@ func main() {
 		ClientID:     cmp.Or(os.Getenv("THAID_CLIENT_ID"), "demo"),
 		ClientSecret: cmp.Or(os.Getenv("THAID_CLIENT_SECRET"), "demo"),
 		RedirectURI:  cmp.Or(os.Getenv("THAID_REDIRECT_URI"), "http://localhost:3000/callback"),
-		Issuer:       cmp.Or(os.Getenv("THAID_ISSUER"), "http://localhost:9000"),
+		Issuer:       cmp.Or(os.Getenv("THAID_ISSUER"), "http://localhost:9700"),
 		Scopes:       []string{"pid", "name"},
 	})
 	if err != nil {

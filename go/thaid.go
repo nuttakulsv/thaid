@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -40,8 +41,11 @@ type Config struct {
 	ClientSecret string
 	// RedirectURI must match the one registered with DOPA character for character.
 	RedirectURI string
-	// Scopes approved by DOPA. "openid" is always added.
+	// Scopes approved by DOPA. "openid" is added, unless NoOpenID is set.
 	Scopes []string
+	// NoOpenID is for when DOPA did not approve the openid scope for you. There is no ID token to verify then, so the
+	// person comes from the token answer that ThaID sends straight to your server, and User.Sub is empty.
+	NoOpenID bool
 	// Issuer is Production when empty. Use Sandbox or the mock server for testing.
 	Issuer string
 	// PKCE is off by default because ThaID does not advertise support for it.
@@ -124,7 +128,10 @@ func New(cfg Config) (*Client, error) {
 // Login returns the URL to redirect the visitor to, and the session to keep until the callback.
 func (c *Client) Login() (string, Session) {
 	s := Session{State: random(), Nonce: random()}
-	scopes := []string{"openid"}
+	var scopes []string
+	if !c.cfg.NoOpenID {
+		scopes = append(scopes, "openid")
+	}
 	for _, x := range c.cfg.Scopes {
 		if !slices.Contains(scopes, x) {
 			scopes = append(scopes, x)
@@ -162,9 +169,16 @@ func (c *Client) Callback(ctx context.Context, q url.Values, s Session) (*User, 
 	if s.Verifier != "" {
 		form.Set("code_verifier", s.Verifier)
 	}
-	t, err := c.token(ctx, form)
+	t, person, err := c.token(ctx, form)
 	if err != nil {
 		return nil, nil, err
+	}
+	if c.cfg.NoOpenID {
+		if len(person) == 0 {
+			return nil, nil, fmt.Errorf("%w: ThaID did not return anything about the person", ErrToken)
+		}
+		u, err := userFrom(person)
+		return u, t, err
 	}
 	if t.IDToken == "" {
 		return nil, nil, fmt.Errorf("%w: ThaID did not return one", ErrToken)
@@ -173,11 +187,26 @@ func (c *Client) Callback(ctx context.Context, q url.Values, s Session) (*User, 
 	if err != nil {
 		return nil, nil, err
 	}
-	return u, t, nil
+	maps.Copy(person, u.Claims) // what is signed wins
+	u, err = userFrom(person)
+	return u, t, err
+}
+
+func userFrom(claims map[string]any) (*User, error) {
+	u := User{Claims: claims}
+	b, err := json.Marshal(claims)
+	if err == nil {
+		err = json.Unmarshal(b, &u)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: unexpected personal data", ErrToken)
+	}
+	return &u, nil
 }
 
 func (c *Client) Refresh(ctx context.Context, refreshToken string) (*Tokens, error) {
-	return c.token(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refreshToken}})
+	t, _, err := c.token(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refreshToken}})
+	return t, err
 }
 
 // Introspect asks ThaID about a token. The "active" field is always a bool.
@@ -305,15 +334,27 @@ func (c *Client) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) 
 	return nil, fmt.Errorf("%w: signed with an unknown key", ErrToken)
 }
 
-func (c *Client) token(ctx context.Context, form url.Values) (*Tokens, error) {
+// ThaID puts these next to the access token, and not always in the ID token.
+var personal = []string{
+	"pid", "title", "given_name", "middle_name", "family_name", "name", "title_en", "given_name_en", "middle_name_en", "family_name_en", "name_en",
+	"gender", "birthdate", "address", "house_address", "smartcard_code", "date_of_issuance", "date_of_expiry", "ial",
+}
+
+func (c *Client) token(ctx context.Context, form url.Values) (*Tokens, map[string]any, error) {
+	var raw json.RawMessage
+	if err := c.post(ctx, "token", form, &raw); err != nil {
+		return nil, nil, err
+	}
 	var t Tokens
-	if err := c.post(ctx, "token", form, &t); err != nil {
-		return nil, err
+	var person map[string]any
+	if json.Unmarshal(raw, &t) != nil || json.Unmarshal(raw, &person) != nil {
+		return nil, nil, fmt.Errorf("%w: answer is not the expected JSON", ErrHTTP)
 	}
 	if t.AccessToken == "" {
-		return nil, fmt.Errorf("%w: no access token in the answer", ErrHTTP)
+		return nil, nil, fmt.Errorf("%w: no access token in the answer", ErrHTTP)
 	}
-	return &t, nil
+	maps.DeleteFunc(person, func(k string, v any) bool { return v == nil || !slices.Contains(personal, k) })
+	return &t, person, nil
 }
 
 func (c *Client) endpoint(name string) string { return c.cfg.Issuer + "/api/v2/oauth2/" + name + "/" }

@@ -38,6 +38,21 @@ for (const pkce of [false, true]) {
   });
 }
 
+test('personal data that is only in the token answer', async () => {
+  for (const o of [{ clientId: 'thin-id-token' }, { openid: false }]) {
+    const thaid = make(o);
+    const { url, session } = await thaid.login();
+    assert.equal(new URL(url).searchParams.get('scope'), o.openid === false ? 'pid name' : 'openid pid name');
+    const { user, tokens } = await thaid.callback(await visit(url, '0'), session);
+    assert.deepEqual([user.pid, user.name, user.sub], ['0000000000019', 'นายสมชาย ทดสอบ', o.openid === false ? '' : 'mock-0']);
+    assert.equal('access_token' in user, false);
+    assert.equal(tokens.idToken === undefined, o.openid === false);
+  }
+  const thaid = make({ openid: false, scopes: [] });
+  const { url, session } = await thaid.login();
+  await assert.rejects(thaid.callback(await visit(url, '0'), session), code('token', /about the person/));
+});
+
 test('callback from another login is refused', async () => {
   const thaid = make();
   const [mine, theirs] = [await thaid.login(), await thaid.login()];
@@ -91,4 +106,31 @@ test('options and helpers', async () => {
   const url = new URL((await make({ issuer: SANDBOX, scopes: ['openid', 'pid'] }).login()).url);
   assert.equal(url.origin + url.pathname, 'https://imauthsbx.bora.dopa.go.th/api/v2/oauth2/auth/');
   assert.equal(url.searchParams.get('scope'), 'openid pid');
+});
+
+test('the QR code of the mock: scan, consent, and back to the site', async () => {
+  const { url: base, server } = await startMock(0);
+  const { server: short, url: shortBase } = await startMock(0, { qrSeconds: 0 });
+  after(() => [server, short].forEach((s) => s.close()));
+  const make = (issuer: string) => new ThaID({ clientId: 'demo', clientSecret: 's', redirectUri: 'http://localhost/callback', issuer, scopes: ['pid', 'name'] });
+  const idOf = (html: string) => /mock\/app\?id=(\w+)/.exec(html)![1]!;
+  const status = async (b: string, id: string) => ((await (await fetch(`${b}/mock/status?id=${id}`)).json()) as { status: string }).status;
+
+  for (const [body, ok] of [['person=1', true], ['person=0&person=deny', false]] as const) {
+    const { url, session } = await make(base).login();
+    const id = idOf(await (await fetch(url)).text());
+    assert.equal(await status(base, id), 'waiting');
+    assert.equal((await fetch(`${base}/mock/done?id=${id}`, { redirect: 'manual' })).status, 404, 'nobody has agreed yet');
+    assert.match(await (await fetch(`${base}/mock/app?id=${id}`)).text(), /เลขประจำตัวประชาชน/);
+    const answer = () => fetch(`${base}/mock/app?id=${id}`, { method: 'POST', body: new URLSearchParams(body) });
+    assert.equal((await answer()).status, 200);
+    assert.equal((await answer()).status, 410, 'one QR code, one answer');
+    assert.equal(await status(base, id), 'done');
+    const back = (await fetch(`${base}/mock/done?id=${id}`, { redirect: 'manual' })).headers.get('location')!;
+    if (ok) assert.equal((await make(base).callback(back, session)).user.name, 'นางสาวสมหญิง ตัวอย่าง');
+    else await assert.rejects(make(base).callback(back, session), { code: 'denied' });
+  }
+  const id = idOf(await (await fetch((await make(shortBase).login()).url)).text());
+  assert.equal(await status(shortBase, id), 'expired');
+  assert.equal((await fetch(`${shortBase}/mock/app?id=${id}`)).status, 410);
 });

@@ -95,6 +95,18 @@ class ThaIDTest {
         refused(Code.TOKEN, why, () -> finish(thaid, back, login.session()));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void personInTokenAnswer(boolean openid) throws Exception {
+        var thaid = new ThaID(new ThaID.Config("thin-id-token", "s", "http://localhost/callback", List.of("pid", "name"), issuer, false, openid));
+        var login = thaid.login();
+        var r = finish(thaid, visit(login.url(), "0"), login.session());
+        assertEquals("0000000000019", r.user().pid());
+        assertEquals("นายสมชาย ทดสอบ", r.user().name());
+        assertEquals(openid ? "mock-0" : null, r.user().sub());
+        assertNull(r.user().get("access_token"));
+    }
+
     @Test
     void refusesBadCallbacks() throws Exception {
         var thaid = client("demo", "secret", false);

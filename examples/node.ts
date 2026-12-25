@@ -9,7 +9,7 @@ const thaid = new ThaID({
   clientId: process.env.THAID_CLIENT_ID ?? 'demo',
   clientSecret: process.env.THAID_CLIENT_SECRET ?? 'demo',
   redirectUri,
-  issuer: process.env.THAID_ISSUER ?? 'http://localhost:9000',
+  issuer: process.env.THAID_ISSUER ?? 'http://localhost:9700',
   scopes: ['pid', 'name'],
 });
 

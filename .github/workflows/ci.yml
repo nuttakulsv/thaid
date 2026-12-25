@@ -18,7 +18,7 @@ jobs:
       - run: npm test
   examples:
     runs-on: ubuntu-latest
-    env: { THAID_CLIENT_ID: demo, THAID_CLIENT_SECRET: demo, THAID_ISSUER: "http://localhost:9000", SESSION_SECRET: only-for-this-test-only-for-this-test }
+    env: { THAID_CLIENT_ID: demo, THAID_CLIENT_SECRET: demo, THAID_ISSUER: "http://localhost:9700", SESSION_SECRET: only-for-this-test-only-for-this-test }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,6 +33,19 @@ jobs:
           sleep 5
           node test/login-flow.ts http://localhost:3000
           node test/login-flow.ts http://localhost:3001
+  template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && npm pack && mv thaid-*.tgz /tmp/thaid.tgz
+      - run: sed -i 's#github:nuttakulsv/thaid#file:/tmp/thaid.tgz#' api/package.json && npm install
+        working-directory: templates/nest-next
+      - run: |
+          (cd templates/nest-next && npm run demo) &
+          for i in $(seq 60); do curl -sf localhost:3000/api/me -o /dev/null -w '%{http_code}' | grep -q 401 && break; sleep 2; done
+          node test/template-flow.ts http://localhost:3000
   go:
     runs-on: ubuntu-latest
     steps:

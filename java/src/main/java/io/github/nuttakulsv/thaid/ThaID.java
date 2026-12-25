@@ -2,6 +2,7 @@ package io.github.nuttakulsv.thaid;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.nuttakulsv.thaid.ThaIDException.Code;
 import java.io.IOException;
 import java.io.Serializable;
@@ -40,11 +41,13 @@ public final class ThaID {
 
     /**
      * @param redirectUri must match the one registered with DOPA character for character
-     * @param scopes only those DOPA approved; "openid" is always added
+     * @param scopes only those DOPA approved; "openid" is added, unless you turn it off
      * @param issuer PRODUCTION, SANDBOX or the address of the mock server
      * @param pkce leave false unless DOPA tells you it is supported
+     * @param openid false if DOPA did not approve the openid scope for you. There is no ID token to verify then, so the
+     *     person comes from the token answer that ThaID sends straight to your server, and sub() is null
      */
-    public record Config(String clientId, String clientSecret, String redirectUri, List<String> scopes, String issuer, boolean pkce) {
+    public record Config(String clientId, String clientSecret, String redirectUri, List<String> scopes, String issuer, boolean pkce, boolean openid) {
         public Config {
             for (String s : new String[] {clientId, clientSecret, redirectUri, issuer}) {
                 if (s == null || s.isBlank()) throw new IllegalArgumentException("clientId, clientSecret, redirectUri and issuer are required");
@@ -55,6 +58,10 @@ public final class ThaID {
             if (!"https".equals(u.getScheme()) && !List.of("localhost", "127.0.0.1").contains(Objects.toString(u.getHost()))) {
                 throw new IllegalArgumentException("issuer must use https");
             }
+        }
+
+        public Config(String clientId, String clientSecret, String redirectUri, List<String> scopes, String issuer, boolean pkce) {
+            this(clientId, clientSecret, redirectUri, scopes, issuer, pkce, true);
         }
 
         public Config(String clientId, String clientSecret, String redirectUri, List<String> scopes, String issuer) {
@@ -70,7 +77,7 @@ public final class ThaID {
     /** expiresIn is exactly what ThaID sent, unconverted. Fields may be null. */
     public record Tokens(String accessToken, String refreshToken, String idToken, String scope, String expiresIn) {}
 
-    /** Verified ID token claims. Methods return null for anything you have no scope for. */
+    /** About the person. Methods return null for anything you have no scope for. */
     public record User(JsonNode claims) {
         public String get(String claim) {
             return text(claims, claim);
@@ -96,6 +103,9 @@ public final class ThaID {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
+    /** ThaID puts these next to the access token, and not always in the ID token. */
+    private static final List<String> PERSON = List.of("pid", "title", "given_name", "middle_name", "family_name", "name", "title_en", "given_name_en", "middle_name_en",
+            "family_name_en", "name_en", "gender", "birthdate", "address", "house_address", "smartcard_code", "date_of_issuance", "date_of_expiry", "ial");
     private static final long SKEW_SECONDS = 60;
 
     private final Config config;
@@ -114,7 +124,7 @@ public final class ThaID {
     /** Redirect the visitor to url() and keep session() until the callback. */
     public Login login() {
         var session = new Session(random(), random(), config.pkce() ? random() : null);
-        var scopes = new LinkedHashSet<>(List.of("openid"));
+        var scopes = new LinkedHashSet<>(config.openid() ? List.of("openid") : List.<String>of());
         scopes.addAll(config.scopes());
         var q = new LinkedHashMap<String, String>();
         q.put("response_type", "code");
@@ -148,13 +158,22 @@ public final class ThaID {
         q.put("code", code);
         q.put("redirect_uri", config.redirectUri());
         if (session.verifier() != null) q.put("code_verifier", session.verifier());
-        var tokens = token(q);
+        var answer = json(post("token", q));
+        var tokens = tokens(answer);
+        ObjectNode person = JSON.createObjectNode();
+        for (String field : PERSON) if (answer.hasNonNull(field)) person.set(field, answer.get(field));
+        if (!config.openid()) {
+            if (person.isEmpty()) throw new ThaIDException(Code.TOKEN, "ThaID did not return anything about the person");
+            return new Result(new User(person), tokens);
+        }
         if (tokens.idToken() == null) throw new ThaIDException(Code.TOKEN, "ThaID did not return an ID token");
-        return new Result(verify(tokens.idToken(), session.nonce(), true), tokens);
+        // What is signed wins.
+        verify(tokens.idToken(), session.nonce(), true).claims().fields().forEachRemaining(e -> person.set(e.getKey(), e.getValue()));
+        return new Result(new User(person), tokens);
     }
 
     public Tokens refresh(String refreshToken) {
-        return token(Map.of("grant_type", "refresh_token", "refresh_token", refreshToken));
+        return tokens(json(post("token", Map.of("grant_type", "refresh_token", "refresh_token", refreshToken))));
     }
 
     /** Asks ThaID about a token. The "active" field is always a boolean. */
@@ -246,8 +265,7 @@ public final class ThaID {
         return key;
     }
 
-    private Tokens token(Map<String, String> q) {
-        var r = json(post("token", q));
+    private static Tokens tokens(JsonNode r) {
         if (text(r, "access_token") == null) throw new ThaIDException(Code.HTTP, "ThaID returned no access token");
         return new Tokens(text(r, "access_token"), text(r, "refresh_token"), text(r, "id_token"), text(r, "scope"), text(r, "expires_in"));
     }

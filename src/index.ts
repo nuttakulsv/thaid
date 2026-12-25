@@ -12,8 +12,13 @@ export interface Options {
   clientSecret: string;
   /** Must match the URI registered with DOPA character for character. */
   redirectUri: string;
-  /** Only the scopes DOPA approved for you. `openid` is always added. */
+  /** Only the scopes DOPA approved for you. `openid` is added, unless you turn it off below. */
   scopes: Scope[];
+  /**
+   * Set to false if DOPA did not approve the `openid` scope for you. There is no ID token to verify then, so the
+   * person comes from the token answer that ThaID sends straight to your server, and `user.sub` is empty.
+   */
+  openid?: boolean;
   /** PRODUCTION (default), SANDBOX, or the address of the mock server. */
   issuer?: string;
   /** Send PKCE. ThaID does not advertise support for it, so it is off by default. */
@@ -37,7 +42,7 @@ export interface Tokens {
   scope?: string;
 }
 
-/** Verified ID token claims. Which ones are present depends on the approved scopes. */
+/** About the person. Which ones are present depends on the approved scopes. */
 export type Claims = { sub: string } & Partial<Record<Exclude<Scope, 'openid' | 'address' | 'house_address' | 'ial'>, string>> & {
   address?: unknown;
   house_address?: unknown;
@@ -64,6 +69,11 @@ export class ThaIDError extends Error {
 }
 
 type Json = Record<string, unknown>;
+// ThaID puts these next to the access token, and not always in the ID token.
+const PERSON = [
+  'pid', 'title', 'given_name', 'middle_name', 'family_name', 'name', 'title_en', 'given_name_en', 'middle_name_en', 'family_name_en', 'name_en',
+  'gender', 'birthdate', 'address', 'house_address', 'smartcard_code', 'date_of_issuance', 'date_of_expiry', 'ial',
+];
 const SKEW_SECONDS = 60;
 const KEY_LIFETIME_MS = 3_600_000; // so that a key ThaID withdraws stops being trusted
 const KEY_RETRY_MS = 60_000; // and unknown key IDs cannot make us hammer ThaID
@@ -93,7 +103,7 @@ export class ThaID {
       response_type: 'code',
       client_id: this.#o.clientId,
       redirect_uri: this.#o.redirectUri,
-      scope: [...new Set(['openid', ...this.#o.scopes])].join(' '),
+      scope: [...new Set([...(this.#o.openid === false ? [] : ['openid']), ...this.#o.scopes])].join(' '),
       state: session.state,
       nonce: session.nonce,
     });
@@ -117,18 +127,22 @@ export class ThaID {
     const code = q.get('code');
     if (!code) throw new ThaIDError('state', 'callback has no code');
 
-    const tokens = await this.#token({
+    const { tokens, person } = await this.#token({
       grant_type: 'authorization_code',
       code,
       redirect_uri: this.#o.redirectUri,
       ...(session.verifier ? { code_verifier: session.verifier } : {}),
     });
+    if (this.#o.openid === false) {
+      if (!Object.keys(person).length) throw new ThaIDError('token', 'ThaID did not return anything about the person');
+      return { user: { ...person, sub: '' }, tokens };
+    }
     if (!tokens.idToken) throw new ThaIDError('token', 'ThaID did not return an ID token');
-    return { user: await this.verify(tokens.idToken, session.nonce), tokens };
+    return { user: { ...person, ...(await this.verify(tokens.idToken, session.nonce)) }, tokens };
   }
 
-  refresh(refreshToken: string): Promise<Tokens> {
-    return this.#token({ grant_type: 'refresh_token', refresh_token: refreshToken });
+  async refresh(refreshToken: string): Promise<Tokens> {
+    return (await this.#token({ grant_type: 'refresh_token', refresh_token: refreshToken })).tokens;
   }
 
   async introspect(token: string): Promise<{ active: boolean } & Json> {
@@ -189,16 +203,17 @@ export class ThaID {
     return crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
   }
 
-  async #token(form: Record<string, string>): Promise<Tokens> {
+  async #token(form: Record<string, string>): Promise<{ tokens: Tokens; person: Json }> {
     const r = await this.#json(this.#post('token', form));
     if (typeof r.access_token !== 'string') throw new ThaIDError('http', 'ThaID returned no access token');
-    return {
+    const tokens = {
       accessToken: r.access_token,
       refreshToken: r.refresh_token as string | undefined,
       idToken: r.id_token as string | undefined,
       expiresIn: r.expires_in === undefined ? undefined : Number(r.expires_in),
       scope: r.scope as string | undefined,
     };
+    return { tokens, person: Object.fromEntries(PERSON.filter((k) => r[k] != null).map((k) => [k, r[k]])) };
   }
 
   #post(path: string, form: Record<string, string>): Promise<string> {

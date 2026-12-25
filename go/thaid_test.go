@@ -102,6 +102,23 @@ func TestLogin(t *testing.T) {
 	}
 }
 
+func TestPersonInTokenAnswer(t *testing.T) {
+	for _, noOpenID := range []bool{false, true} {
+		c, err := New(Config{ClientID: "thin-id-token", ClientSecret: "s", RedirectURI: "http://localhost/callback", Scopes: []string{"pid", "name"}, Issuer: issuer, NoOpenID: noOpenID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		to, s := c.Login()
+		u, tok, err := c.Callback(context.Background(), visit(t, to, "0"), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.PID != "0000000000019" || u.Name != "นายสมชาย ทดสอบ" || (u.Sub == "") != noOpenID || (tok.IDToken == "") != noOpenID || u.Claims["access_token"] != nil {
+			t.Fatalf("%+v", u)
+		}
+	}
+}
+
 func TestRefusals(t *testing.T) {
 	ctx := context.Background()
 	for id, want := range map[string]string{

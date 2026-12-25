@@ -1,24 +1,37 @@
 {
   "name": "thaid",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "ThaID (ThaiD) login for TypeScript, JavaScript, Go and Java, with a mock server for local development.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "bin": { "thaid-mock": "dist/mock.js" },
-  "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./mock": { "types": "./dist/mock.d.ts", "default": "./dist/mock.js" }
+  "bin": {
+    "thaid-mock": "dist/mock.js"
   },
-  "files": ["dist"],
-  "engines": { "node": ">=20" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./mock": {
+      "types": "./dist/mock.d.ts",
+      "default": "./dist/mock.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc",
     "prepare": "tsc",
     "check": "tsc -p tsconfig.check.json",
     "test": "node --test test/*.test.ts",
     "live": "node test/live.ts",
-    "mock": "node src/mock.ts"
+    "mock": "node src/mock.ts",
+    "demo": "node examples/demo.ts"
   },
   "repository": "github:nuttakulsv/thaid",
   "license": "MIT",
